@@ -41,6 +41,23 @@
         .content {
             padding: 24px 20px;
         }
+        .notice {
+            font-size: 14px;
+            color: #334155;
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+        .notice-title {
+            font-weight: 700;
+            color: #1e293b;
+            margin-bottom: 6px;
+        }
+        .help-text {
+            font-size: 14px;
+            color: #334155;
+            line-height: 1.5;
+            margin-top: 16px;
+        }
         .info-group {
             margin-bottom: 16px;
             background-color: #f8fafc;
@@ -113,23 +130,30 @@
             <h2>AM Digital</h2>
         </div>
         <div class="content">
+            <div class="notice">
+                <div class="notice-title">PERHATIAN!!!</div>
+                <p>Untuk akun AM digital sudah dibuatkan untuk tiap masing masing operator sesuai dengan nik masing masing, contoh</p>
+            </div>
+
             <div class="info-group">
                 <div class="info-data">
                     <div class="label">User</div>
-                    <div class="value" id="val-user">trial</div>
+                    <div class="value" id="val-user">K00001111</div>
                 </div>
-                <button class="btn-copy" onclick="copyToClipboard('val-user', this)">Copy</button>
+                <button class="btn-copy" onclick="copyToClipboard('val-user', this)">Salin</button>
             </div>
 
             <div class="info-group">
                 <div class="info-data">
-                    <div class="label">Pass</div>
+                    <div class="label">Sandi</div>
                     <div class="value" id="val-pass">Kalbe2026!</div>
                 </div>
-                <button class="btn-copy" onclick="copyToClipboard('val-pass', this)">Copy</button>
+                <button class="btn-copy" onclick="copyToClipboard('val-pass', this)">Salin</button>
             </div>
 
-            <a href="http://10.167.170.56/form-am-v2" class="btn" target="_blank">Buka Form AM Digital</a>
+            <p class="help-text">Jika masih belum bisa masuk silahkan hubungi Staff Digitalisasi</p>
+
+            <a href="http://10.167.170.56/form-am-v2" class="btn" target="_blank">Buka form AM digital</a>
         </div>
     </div>
 
