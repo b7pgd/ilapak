@@ -739,6 +739,23 @@
             return safeName === '.' || safeName === '..' ? 'file' : safeName;
         }
 
+        function uniqueRootAttachmentName(filename, usedNames) {
+            const safeName = safeAttachmentArchiveName(filename);
+            const extensionIndex = safeName.lastIndexOf('.');
+            const hasExtension = extensionIndex > 0;
+            const baseName = hasExtension ? safeName.slice(0, extensionIndex) : safeName;
+            const extension = hasExtension ? safeName.slice(extensionIndex) : '';
+            let candidate = safeName;
+            let duplicateIndex = 2;
+
+            while (usedNames.has(candidate.toLowerCase())) {
+                candidate = `${baseName} (${duplicateIndex})${extension}`;
+                duplicateIndex++;
+            }
+            usedNames.add(candidate.toLowerCase());
+            return candidate;
+        }
+
         function encodeArchivePath(path) {
             return path.split('/').map(segment => encodeURIComponent(segment)).join('/');
         }
@@ -1750,9 +1767,17 @@
 
             try {
                 let imageIndex = 0;
-                let attachmentIndex = 0;
+                const usedAttachmentNames = new Set(['index.html']);
                 const attachmentMap = {};
 
+                for (const item of items) {
+                    if (item.type === 'image' && item.content) {
+                        imageIndex++;
+                        usedAttachmentNames.add(`${imageIndex}.jpg`.toLowerCase());
+                    }
+                }
+
+                imageIndex = 0;
                 for (let i = 0; i < items.length; i++) {
                     const item = items[i];
                     if (item.type === 'image' && item.content) {
@@ -1763,16 +1788,14 @@
                     if (item.type === 'text' && Array.isArray(item.files)) {
                         attachmentMap[item.id] = [];
                         for (const file of item.files) {
-                            attachmentIndex++;
-                            const archiveName = safeAttachmentArchiveName(file.name);
-                            const archivePath = `files/${attachmentIndex}/${archiveName}`;
-                            zip.file(archivePath, file);
+                            const archiveName = uniqueRootAttachmentName(file.name, usedAttachmentNames);
+                            zip.file(archiveName, file);
                             attachmentMap[item.id].push({
-                                href: encodeArchivePath(archivePath),
-                                name: file.name,
+                                href: encodeArchivePath(archiveName),
+                                name: archiveName,
                                 size: file.size,
                                 isImage: isImageAttachment(file),
-                                typeLabel: attachmentTypeLabel(file.name)
+                                typeLabel: attachmentTypeLabel(archiveName)
                             });
                         }
                     }
@@ -1857,7 +1880,12 @@
                         } catch {
                             throw new Error(`Path file lampiran tidak valid: ${href}`);
                         }
-                        if (!archivePath.startsWith('files/') || archivePath.split('/').includes('..')) {
+                        const isRootAttachment = !archivePath.includes('/') &&
+                            archivePath.toLowerCase() !== 'index.html';
+                        const isLegacyAttachment = /^files\/[^/]+\/[^/]+$/.test(archivePath);
+                        if ((!isRootAttachment && !isLegacyAttachment) ||
+                            archivePath.split('/').includes('..') ||
+                            archivePath.includes('\\')) {
                             throw new Error(`Path file lampiran tidak valid: ${href}`);
                         }
                         const archiveFile = zip.file(archivePath);
