@@ -616,7 +616,7 @@
                 try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
                 clearTimeout(saveTimer);
                 updateSaveStatus('', false);
-                renderItems();
+                addPairItem();
             }
         }
         // ===== END AUTOSAVE =====
@@ -931,6 +931,7 @@
             items.forEach((item) => {
                 const card = document.createElement('div');
                 card.className = 'item-card';
+                let attachmentNote = null;
 
                 if (item.type === 'text') textCounter++;
                 else if (item.type === 'image') imageCounter++;
@@ -977,7 +978,11 @@
                         const btnAddFiles = document.createElement('button');
                         btnAddFiles.className = 'btn btn-file-add';
                         btnAddFiles.innerText = '+ files';
-                        btnAddFiles.onclick = () => fileInput.click();
+                        btnAddFiles.onclick = () => {
+                            item.showAttachmentNote = true;
+                            if (attachmentNote) attachmentNote.hidden = false;
+                            fileInput.click();
+                        };
 
                         const fileInput = document.createElement('input');
                         fileInput.type = 'file';
@@ -1030,9 +1035,10 @@
                     textarea.value = item.content;
                     textarea.oninput = (e) => updateTextContent(item.id, e.target.value);
                     card.appendChild(textarea);
-                    const attachmentNote = document.createElement('div');
+                    attachmentNote = document.createElement('div');
                     attachmentNote.className = 'attachment-limit-note';
                     attachmentNote.innerText = 'Maksimal 20 MB per file; total ukuran lampiran tidak dibatasi.';
+                    attachmentNote.hidden = !item.showAttachmentNote;
                     card.appendChild(attachmentNote);
                     if (item.files.length > 0) {
                         const attachmentList = document.createElement('div');
