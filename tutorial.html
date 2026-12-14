@@ -198,6 +198,48 @@
             background-color: #c7d2fe;
         }
 
+        .btn-file-add {
+            background-color: #dcfce7;
+            color: #166534;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .btn-file-add:hover {
+            background-color: #bbf7d0;
+        }
+
+        .attachment-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .attachment-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: #f8fafc;
+            font-size: 0.85rem;
+            overflow-wrap: anywhere;
+        }
+
+        .attachment-row .file-info {
+            margin-top: 0;
+        }
+
+        .attachment-limit-note {
+            margin-top: -2px;
+            font-size: 0.75rem;
+            color: #6b7280;
+        }
+
         .btn-clear-workspace {
             background-color: #991b1b;
             width: 100%;
@@ -413,6 +455,12 @@
             margin-bottom: 16px;
             display: none;
         }
+
+        .alert.success {
+            background-color: #dcfce7;
+            border-left-color: #16a34a;
+            color: #166534;
+        }
     </style>
 </head>
 <body>
@@ -479,11 +527,13 @@
     </div>
 
     <script>
-        let items = []; // State: { id, type: 'text'|'image'|'code', content: string|File, filename?: string }
+        let items = []; // State: { id, type, content, files?: File[] }
+        const MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024;
+        let previewObjectUrls = [];
 
         // ===== AUTOSAVE TEKS (localStorage) =====
-        // Hanya teks/kode yang disimpan otomatis. Foto tidak disimpan
-        // (asumsi user: foto aman di galeri, yang penting teks jangan hilang).
+        // Hanya teks/kode yang disimpan otomatis. File gambar dan lampiran
+        // perlu dimasukkan ke ZIP agar dapat dipertahankan setelah halaman ditutup.
         const AUTOSAVE_KEY = 'tutorialBuilder_autosave_v1';
         const PHOTO_COUNTER_KEY = 'tutorialBuilder_photoCounter';
         let saveTimer = null;
@@ -504,8 +554,7 @@
 
         function saveWorkspace() {
             try {
-                // Hanya judul + teks/kode yang disimpan. Item gambar disimpan
-                // sebagai slot kosong (foto diambil ulang dari galeri/kamera).
+                // File gambar dan lampiran tidak disimpan di localStorage.
                 const serialized = items.map(it => {
                     if (it.type === 'image') {
                         return { id: it.id, type: 'image' };
@@ -519,7 +568,9 @@
                 };
                 localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(data));
                 const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                updateSaveStatus('✓ Teks tersimpan otomatis • ' + time, true);
+                const hasAttachments = items.some(it => it.type === 'text' && it.files && it.files.length > 0);
+                const attachmentNote = hasAttachments ? ' • lampiran tersimpan di ZIP, bukan autosave' : '';
+                updateSaveStatus('✓ Teks tersimpan otomatis • ' + time + attachmentNote, true);
             } catch (e) {
                 console.warn('Autosave gagal:', e);
                 updateSaveStatus('⚠️ Gagal menyimpan otomatis.', false);
@@ -539,7 +590,7 @@
                     if (it.type === 'image') {
                         return { id: it.id, type: 'image', content: null };
                     }
-                    return { id: it.id, type: it.type, content: it.content || '' };
+                    return { id: it.id, type: it.type, content: it.content || '', files: [] };
                 });
                 let timeStr = '';
                 if (data.savedAt) {
@@ -661,9 +712,10 @@
             scheduleSave();
         }
 
-        function showAlert(message) {
+        function showAlert(message, success = false) {
             const alertBox = document.getElementById('alert-box');
-            alertBox.innerText = '⚠ ' + message;
+            alertBox.innerText = (success ? '✓ ' : '⚠ ') + message;
+            alertBox.className = 'alert' + (success ? ' success' : '');
             alertBox.style.display = 'block';
             window.scrollTo({ top: 0, behavior: 'smooth' });
             setTimeout(() => {
@@ -680,11 +732,42 @@
                 .replace(/'/g, "&#039;");
         }
 
+        function safeAttachmentArchiveName(filename) {
+            const safeName = String(filename || 'file')
+                .replace(/[\/\\]/g, '_')
+                .replace(/[\u0000-\u001f\u007f]/g, '_');
+            return safeName === '.' || safeName === '..' ? 'file' : safeName;
+        }
+
+        function encodeArchivePath(path) {
+            return path.split('/').map(segment => encodeURIComponent(segment)).join('/');
+        }
+
+        function isImageAttachment(file) {
+            return Boolean(file.type && file.type.startsWith('image/')) ||
+                /\.(apng|avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(file.name);
+        }
+
+        function attachmentTypeLabel(filename) {
+            const extension = filename.includes('.') ? filename.split('.').pop() : '';
+            return (extension || 'FILE').slice(0, 5).toUpperCase();
+        }
+
+        function isOpenableHttpLink(value) {
+            try {
+                const url = new URL(value.trim());
+                return url.protocol === 'http:' || url.protocol === 'https:';
+            } catch {
+                return false;
+            }
+        }
+
         function addTextItem(initialContent = '', render = true) {
             items.push({
                 id: Date.now() + Math.random(),
                 type: 'text',
-                content: initialContent
+                content: initialContent,
+                files: []
             });
             if (render) renderItems();
         }
@@ -735,6 +818,7 @@
             if (item) {
                 if (item.type === 'text' || item.type === 'code') item.content = '';
                 else item.content = null;
+                if (item.type === 'text') item.files = [];
                 renderItems();
             }
         }
@@ -743,7 +827,7 @@
             const item = items.find(i => i.id === id);
             if (!item) return;
             let jenis = 'item';
-            if (item.type === 'text') jenis = 'teks';
+            if (item.type === 'text') jenis = 'teks dan file lampiran';
             else if (item.type === 'image') jenis = 'gambar';
             else if (item.type === 'code') jenis = 'kode/link';
 
@@ -779,6 +863,38 @@
                 item.content = value;
                 scheduleSave();
             }
+        }
+
+        function formatFileSize(size) {
+            if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+            return `${(size / 1024).toFixed(1)} KB`;
+        }
+
+        function addFilesToText(id, selectedFiles) {
+            const item = items.find(i => i.id === id && i.type === 'text');
+            if (!item) return;
+            if (!Array.isArray(item.files)) item.files = [];
+
+            const rejected = [];
+            for (const file of selectedFiles) {
+                if (file.size > MAX_ATTACHMENT_SIZE) {
+                    rejected.push(file.name);
+                    continue;
+                }
+                item.files.push(file);
+            }
+
+            renderItems();
+            if (rejected.length > 0) {
+                showAlert(`Setiap file maksimal 20 MB. File berikut tidak ditambahkan: ${rejected.join(', ')}`);
+            }
+        }
+
+        function removeAttachment(id, fileIndex) {
+            const item = items.find(i => i.id === id && i.type === 'text');
+            if (!item || !Array.isArray(item.files)) return;
+            item.files.splice(fileIndex, 1);
+            renderItems();
         }
 
         function handleFileSelect(id, file) {
@@ -857,6 +973,25 @@
                     actions.appendChild(btnClear);
                     actions.appendChild(btnHapus);
                     actions.appendChild(btnAddCodeHere);
+                    if (item.type === 'text') {
+                        const btnAddFiles = document.createElement('button');
+                        btnAddFiles.className = 'btn btn-file-add';
+                        btnAddFiles.innerText = '+ files';
+                        btnAddFiles.onclick = () => fileInput.click();
+
+                        const fileInput = document.createElement('input');
+                        fileInput.type = 'file';
+                        fileInput.multiple = true;
+                        fileInput.accept = '*/*';
+                        fileInput.style.display = 'none';
+                        fileInput.onchange = event => {
+                            addFilesToText(item.id, event.target.files);
+                            event.target.value = '';
+                        };
+
+                        actions.appendChild(btnAddFiles);
+                        actions.appendChild(fileInput);
+                    }
                 } else {
                     const btnCamera = document.createElement('button');
                     btnCamera.className = 'btn btn-action';
@@ -889,11 +1024,35 @@
                 card.appendChild(header);
 
                 if (item.type === 'text') {
+                    if (!Array.isArray(item.files)) item.files = [];
                     const textarea = document.createElement('textarea');
                     textarea.placeholder = 'Ketik teks tutorial di sini...';
                     textarea.value = item.content;
                     textarea.oninput = (e) => updateTextContent(item.id, e.target.value);
                     card.appendChild(textarea);
+                    const attachmentNote = document.createElement('div');
+                    attachmentNote.className = 'attachment-limit-note';
+                    attachmentNote.innerText = 'Maksimal 20 MB per file; total ukuran lampiran tidak dibatasi.';
+                    card.appendChild(attachmentNote);
+                    if (item.files.length > 0) {
+                        const attachmentList = document.createElement('div');
+                        attachmentList.className = 'attachment-list';
+                        item.files.forEach((file, fileIndex) => {
+                            const row = document.createElement('div');
+                            row.className = 'attachment-row';
+                            const info = document.createElement('span');
+                            info.className = 'file-info';
+                            info.innerText = `${file.name} (${formatFileSize(file.size)})`;
+                            const removeButton = document.createElement('button');
+                            removeButton.className = 'btn btn-danger';
+                            removeButton.innerText = 'Hapus file';
+                            removeButton.onclick = () => removeAttachment(item.id, fileIndex);
+                            row.appendChild(info);
+                            row.appendChild(removeButton);
+                            attachmentList.appendChild(row);
+                        });
+                        card.appendChild(attachmentList);
+                    }
                 } else if (item.type === 'code') {
                     const textarea = document.createElement('textarea');
                     textarea.placeholder = 'Tempelkan kode atau teks link di sini...';
@@ -995,7 +1154,7 @@
         }
 
         // Generator HTML untuk Preview & Export ZIP
-        function generateHtmlString(isPreview = false, imageMap = {}) {
+        function generateHtmlString(isPreview = false, imageMap = {}, attachmentMap = {}) {
             const rawTitle = document.getElementById('main-tutorial-title').value;
             const mainTitle = rawTitle.trim() ? escapeHtml(rawTitle.trim()) : 'Tutorial Guide';
 
@@ -1020,8 +1179,8 @@
             --bg-body: #f8fafc;
             --bg-card: #ffffff;
             --border-color: #e2e8f0;
-            --code-bg: #2d3748;
-            --code-text: #edf2f7;
+            --code-bg: #f8fafc;
+            --code-text: #0f172a;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1103,47 +1262,142 @@
 
         .code-block {
             margin-top: 16px;
-            background: var(--code-bg);
-            border-radius: 10px;
+            background: #ffffff;
+            border-radius: 12px;
             overflow: hidden;
-            border: 1px solid #4a5568;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
         }
+
+        .attachment-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .attachment-card {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            padding: 14px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: #ffffff;
+        }
+
+        .attachment-thumbnail {
+            display: flex;
+            flex: 0 0 56px;
+            align-items: center;
+            justify-content: center;
+            width: 56px;
+            height: 56px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            border-radius: 9px;
+            background: #f1f5f9;
+        }
+
+        .attachment-thumbnail img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .attachment-file-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: var(--primary);
+        }
+
+        .attachment-file-icon svg { width: 26px; height: 30px; }
+        .attachment-file-icon span { font-size: 0.55rem; font-weight: 700; }
+
+        .attachment-details { flex: 1; min-width: 0; }
+        .attachment-name {
+            overflow-wrap: anywhere;
+            color: var(--text-main);
+            font-size: 0.92rem;
+            font-weight: 600;
+        }
+        .attachment-size { margin-top: 3px; color: var(--text-muted); font-size: 0.78rem; }
+
+        .attachment-download-button {
+            display: inline-flex;
+            flex: 0 0 auto;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 9px 13px;
+            border-radius: 8px;
+            background: var(--primary);
+            color: #ffffff;
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background 0.2s ease;
+        }
+
+        .attachment-download-button:hover { background: var(--primary-hover); }
+        .attachment-download-button svg { width: 16px; height: 16px; }
 
         .code-header {
-            background: #1a202c;
-            padding: 10px 16px;
+            background: #eff6ff;
+            padding: 10px 14px;
             display: flex;
-            justify-content: flex-end;
+            justify-content: space-between;
             align-items: center;
-            border-bottom: 1px solid #4a5568;
+            gap: 12px;
+            border-bottom: 1px solid #bfdbfe;
         }
 
-        .copy-btn {
-            background: #4a5568;
-            color: #edf2f7;
+        .code-label {
+            color: #1e3a8a;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .code-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+        .copy-btn, .open-link-btn {
             border: none;
-            padding: 6px 14px;
-            border-radius: 6px;
+            padding: 8px 12px;
+            border-radius: 7px;
             font-size: 0.8rem;
-            font-weight: 500;
+            font-weight: 600;
             cursor: pointer;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.2s;
+            transition: background 0.2s, transform 0.1s;
         }
 
-        .copy-btn:hover { background: var(--accent); color: white; }
+        .copy-btn { background: #2563eb; color: #ffffff; }
+        .copy-btn:hover { background: #1d4ed8; }
+        .open-link-btn { background: #059669; color: #ffffff; }
+        .open-link-btn:hover { background: #047857; }
+        .open-link-btn:disabled { background: #94a3b8; color: #ffffff; cursor: not-allowed; }
 
         .code-content {
-            padding: 16px;
+            padding: 18px;
+            background: var(--code-bg);
             color: var(--code-text);
             font-family: 'JetBrains Mono', monospace;
             font-size: 0.9rem;
             line-height: 1.5;
             overflow-x: auto;
-            white-space: pre;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        @media (max-width: 520px) {
+            .code-header { align-items: flex-start; flex-direction: column; }
         }
 
         .modal {
@@ -1188,6 +1442,9 @@
             .header h1 { font-size: 1.4rem; }
             .step-card { padding: 18px; }
             .img-wrapper { max-width: 100%; }
+            .attachment-card { gap: 10px; padding: 10px; }
+            .attachment-thumbnail { flex-basis: 48px; width: 48px; height: 48px; }
+            .attachment-download-button { padding: 8px 10px; }
         }
     </style>
 </head>
@@ -1220,13 +1477,20 @@
                                 codeCounter++;
                                 const codeId = `codeBlock_${codeCounter}`;
                                 const btnId = `copyBtn_${codeCounter}`;
+                                const openLinkDisabled = !isOpenableHttpLink(codeVal);
 
                                 innerContentHtml += `
         <div class="code-block">
             <div class="code-header">
-                <button class="copy-btn" onclick="copyCodeText('${codeId}', '${btnId}')" id="${btnId}">
-                    📋 Copy Code
-                </button>
+                <span class="code-label">Kode / Link</span>
+                <div class="code-actions">
+                    <button class="copy-btn" onclick="copyCodeText('${codeId}', '${btnId}')" id="${btnId}">
+                        📋 Copy Code
+                    </button>
+                    <button class="open-link-btn" onclick="openCodeLink('${codeId}')" ${openLinkDisabled ? 'disabled title="Isi blok ini bukan URL HTTP/HTTPS yang valid"' : ''}>
+                        📋 Buka link
+                    </button>
+                </div>
             </div>
             <pre class="code-content" id="${codeId}">${escapeHtml(codeVal)}</pre>
         </div>`;
@@ -1246,6 +1510,38 @@
                         i++; // Geser index karena item sudah diproses dalam card ini
                     }
 
+                    const attachedFiles = attachmentMap[item.id] || [];
+                    if (attachedFiles.length > 0) {
+                        innerContentHtml += `
+        <div class="attachment-list" aria-label="File lampiran tutorial">
+            ${attachedFiles.map(file => {
+                        const fileIconContent = `
+                            <svg viewBox="0 0 24 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M4 1.5h10l6 6V26.5H4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                                <path d="M14 1.5v6h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                            </svg>
+                            <span>${escapeHtml(file.typeLabel)}</span>`;
+                        const thumbnail = file.isImage
+                            ? `<img src="${escapeHtml(file.href)}" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="attachment-file-icon" aria-hidden="true" style="display:none">${fileIconContent}</div>`
+                            : `<div class="attachment-file-icon" aria-hidden="true">${fileIconContent}</div>`;
+                        return `
+            <div class="attachment-card">
+                <div class="attachment-thumbnail">${thumbnail}</div>
+                <div class="attachment-details">
+                    <div class="attachment-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
+                    <div class="attachment-size">${formatFileSize(file.size)}</div>
+                </div>
+                <a class="attachment-download-button" data-attachment="true" href="${escapeHtml(file.href)}" download="${escapeHtml(file.name)}">
+                    <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M10 2.5v9m0 0 3.5-3.5M10 11.5 6.5 8M3.5 13.5v3h13v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    Download
+                </a>
+            </div>`;
+            }).join('')}
+        </div>`;
+                    }
+
                     htmlContent += `
     <div class="step-card">
         <div class="step-header">
@@ -1261,6 +1557,7 @@
                         stepCounter++;
                         const codeId = `codeBlock_${codeCounter}`;
                         const btnId = `copyBtn_${codeCounter}`;
+                        const openLinkDisabled = !isOpenableHttpLink(codeVal);
 
                         htmlContent += `
     <div class="step-card">
@@ -1270,9 +1567,15 @@
         </div>
         <div class="code-block">
             <div class="code-header">
-                <button class="copy-btn" onclick="copyCodeText('${codeId}', '${btnId}')" id="${btnId}">
-                    📋 Copy Code
-                </button>
+                <span class="code-label">Kode / Link</span>
+                <div class="code-actions">
+                    <button class="copy-btn" onclick="copyCodeText('${codeId}', '${btnId}')" id="${btnId}">
+                        📋 Copy Code
+                    </button>
+                    <button class="open-link-btn" onclick="openCodeLink('${codeId}')" ${openLinkDisabled ? 'disabled title="Isi blok ini bukan URL HTTP/HTTPS yang valid"' : ''}>
+                        📋 Buka link
+                    </button>
+                </div>
             </div>
             <pre class="code-content" id="${codeId}">${escapeHtml(codeVal)}</pre>
         </div>
@@ -1326,11 +1629,27 @@
             btn.style.backgroundColor = '#16a34a';
             setTimeout(() => {
                 btn.innerHTML = '📋 Copy Code';
-                btn.style.backgroundColor = '#4a5568';
+                btn.style.backgroundColor = '#2563eb';
             }, 2000);
         }).catch(err => {
             alert('Gagal menyalin teks: ' + err);
         });
+    }
+
+    function openCodeLink(elementId) {
+        const value = document.getElementById(elementId).innerText.trim();
+        let url;
+        try {
+            url = new URL(value);
+        } catch {
+            alert('Isi blok ini bukan URL HTTP/HTTPS yang valid.');
+            return;
+        }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+            alert('Hanya link HTTP atau HTTPS yang dapat dibuka.');
+            return;
+        }
+        window.open(url.href, '_blank', 'noopener,noreferrer');
     }
 
     const modal = document.getElementById('imageModal');
@@ -1368,22 +1687,46 @@
                 return;
             }
 
+            releasePreviewObjectUrls();
             const imageMap = {};
+            const attachmentMap = {};
             items.forEach(item => {
                 if (item.type === 'image' && item.content) {
-                    imageMap[item.id] = URL.createObjectURL(item.content);
+                    const url = URL.createObjectURL(item.content);
+                    previewObjectUrls.push(url);
+                    imageMap[item.id] = url;
+                }
+                if (item.type === 'text' && Array.isArray(item.files)) {
+                    attachmentMap[item.id] = item.files.map(file => {
+                        const url = URL.createObjectURL(file);
+                        previewObjectUrls.push(url);
+                        return {
+                            href: url,
+                            name: file.name,
+                            size: file.size,
+                            isImage: isImageAttachment(file),
+                            typeLabel: attachmentTypeLabel(file.name)
+                        };
+                    });
                 }
             });
 
-            const htmlString = generateHtmlString(true, imageMap);
+            const htmlString = generateHtmlString(true, imageMap, attachmentMap);
             const iframe = document.getElementById('preview-frame');
             iframe.srcdoc = htmlString;
 
             document.getElementById('preview-modal').style.display = 'block';
         }
 
+        function releasePreviewObjectUrls() {
+            previewObjectUrls.forEach(url => URL.revokeObjectURL(url));
+            previewObjectUrls = [];
+        }
+
         function closePreviewModal() {
             document.getElementById('preview-modal').style.display = 'none';
+            document.getElementById('preview-frame').srcdoc = '';
+            releasePreviewObjectUrls();
         }
 
         async function generateZip() {
@@ -1401,6 +1744,8 @@
 
             try {
                 let imageIndex = 0;
+                let attachmentIndex = 0;
+                const attachmentMap = {};
 
                 for (let i = 0; i < items.length; i++) {
                     const item = items[i];
@@ -1409,9 +1754,25 @@
                         const jpegBlob = await convertToJpegBlob(item.content);
                         zip.file(`${imageIndex}.jpg`, jpegBlob);
                     }
+                    if (item.type === 'text' && Array.isArray(item.files)) {
+                        attachmentMap[item.id] = [];
+                        for (const file of item.files) {
+                            attachmentIndex++;
+                            const archiveName = safeAttachmentArchiveName(file.name);
+                            const archivePath = `files/${attachmentIndex}/${archiveName}`;
+                            zip.file(archivePath, file);
+                            attachmentMap[item.id].push({
+                                href: encodeArchivePath(archivePath),
+                                name: file.name,
+                                size: file.size,
+                                isImage: isImageAttachment(file),
+                                typeLabel: attachmentTypeLabel(file.name)
+                            });
+                        }
+                    }
                 }
 
-                const htmlContent = generateHtmlString(false);
+                const htmlContent = generateHtmlString(false, {}, attachmentMap);
                 zip.file('index.html', htmlContent);
 
                 const content = await zip.generateAsync({ type: 'blob' });
@@ -1469,13 +1830,43 @@
                 for (const card of stepCards) {
                     const titleElem = card.querySelector('.step-title');
                     let textVal = titleElem ? titleElem.innerText.trim() : '';
+                    const attachmentLinks = card.querySelectorAll('.attachment-list a[data-attachment="true"]');
+                    let textItem = null;
 
-                    if (textVal && textVal !== 'Salin Kode / Link Berikut') {
-                        newItems.push({
+                    if ((textVal && textVal !== 'Salin Kode / Link Berikut') || attachmentLinks.length > 0) {
+                        textItem = {
                             id: Date.now() + Math.random(),
                             type: 'text',
-                            content: textVal
-                        });
+                            content: textVal === 'Salin Kode / Link Berikut' ? '' : textVal,
+                            files: []
+                        };
+                        newItems.push(textItem);
+                    }
+
+                    for (const attachmentLink of attachmentLinks) {
+                        const href = attachmentLink.getAttribute('href') || '';
+                        let archivePath;
+                        try {
+                            archivePath = decodeURIComponent(href);
+                        } catch {
+                            throw new Error(`Path file lampiran tidak valid: ${href}`);
+                        }
+                        if (!archivePath.startsWith('files/') || archivePath.split('/').includes('..')) {
+                            throw new Error(`Path file lampiran tidak valid: ${href}`);
+                        }
+                        const archiveFile = zip.file(archivePath);
+                        if (!archiveFile) {
+                            throw new Error(`File lampiran tidak ditemukan di ZIP: ${href}`);
+                        }
+                        const blob = await archiveFile.async('blob');
+                        const fileName = attachmentLink.getAttribute('download') ||
+                            archivePath.substring(archivePath.lastIndexOf('/') + 1);
+                        if (blob.size > MAX_ATTACHMENT_SIZE) {
+                            throw new Error(`File "${fileName}" melebihi batas 20 MB per file.`);
+                        }
+                        textItem.files.push(new File([blob], fileName, {
+                            type: blob.type || 'application/octet-stream'
+                        }));
                     }
 
                     const codeBlocks = card.querySelectorAll('.code-block pre');
@@ -1507,7 +1898,7 @@
 
                 items = newItems;
                 renderItems();
-                showAlert("Berhasil memuat tutorial dari file ZIP!");
+                showAlert("Berhasil memuat tutorial dari file ZIP!", true);
 
             } catch (err) {
                 console.error(err);
