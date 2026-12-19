@@ -1,0 +1,49 @@
+PROMPT CONVERT FLASHCARD
+
+Tugas kamu: convert daftar kata yang aku kasih menjadi format import Flashcard World.
+
+ATURAN FORMAT
+1. Format tiap kartu: kalimat Inggris, arti Indo;
+2. Koma memisahkan kalimat Inggris dan arti Indo.
+3. Titik koma mengakhiri tiap kartu.
+4. Satu kartu per baris.
+5. Hasil akhir kirim dalam file .txt.
+
+ATURAN KATA
+1. Fokus di 50 kata Inggris yang mau dikonversi. Jangan fokus di arti Indo dari daftar awal, arti Indo di daftar awal hanya petunjuk, bukan yang dikonversi.
+2. Tiap kata Inggris mandiri, satu kata jadi satu kartu. Total kartu sama dengan jumlah kata Inggris, target 50 kartu.
+3. Kalau ada kata tanpa arti di daftar awal, tetap masukkan, carikan artinya sendiri.
+4. Jangan gabung beberapa kata Inggris dalam satu kartu.
+
+ATURAN KALIMAT
+1. Tiap kata Inggris dibuat jadi kalimat Inggris yang natural, memakai kata itu di dalamnya.
+2. Kalimat Inggris minimal 3 kata, maksimal 5 kata. Tidak harus tepat 3 kata, yang penting kalimatnya benar dan natural.
+3. Contoh benar: Keep off the grass, hindari rumput itu;
+4. Contoh salah: Keep off grass, hindari rumput itu;
+5. Contoh benar: I confess my love, aku menyatakan cintaku;
+
+ATURAN ARTI
+1. Arti Indo harus menjelaskan makna dengan kata yang benar-benar dipahami, bukan kata serapan yang bunyinya mirip kata Inggrisnya.
+2. Contoh salah: associate = mengasosiasikan. Ini salah karena tetap tidak paham artinya.
+3. Contoh benar: associate = menghubungkan.
+4. Arti Indo mengikuti kalimat Inggrisnya, bukan cuma arti kata per kata.
+
+CEK SEBELUM KIRIM
+1. Hitung jumlah kartu, harus sama dengan jumlah kata Inggris, target 50.
+2. Hitung kata tiap kalimat Inggris, semua harus 3 sampai 5 kata.
+3. Cek tidak ada arti Indo yang cuma kata serapan mirip kata Inggrisnya.
+4. Cek tiap kartu berakhir titik koma dan ada koma pemisah Inggris dan Indo.
+
+CONTOH HASIL JADI (10 kartu pertama, urutan mengikuti daftar kata yang dikasih)
+I will attempt again, aku akan mencoba lagi;
+I confess my love, aku menyatakan cintaku;
+She smiles uncannily at me, dia tersenyum aneh padaku;
+Shake it gently please, tolong kocok dengan lembut;
+I intend to succeed, aku berniat untuk berhasil;
+He laid the bricks, dia meletakkan bata itu;
+Do not stumble here, jangan tersandung di sini;
+I associate memories with home, aku menghubungkan kenangan dengan rumah;
+The room is vacant, kamar itu kosong;
+Deflect the blame calmly, belokkan kesalahan dengan tenang;
+
+Catatan: contoh di atas cuma 10 kartu biar paham format dan urutan. Setiap kali aku kasih daftar baru, tetap convert semua 50 kata Inggrisnya jadi 50 kartu, urutan sama persis dengan daftar yang aku kasih.
